@@ -1,23 +1,23 @@
 ---
 name: openwiki
-description: "Multi-repo knowledge graph and documentation wiki engine for Total Recall."
+description: "Multi-repo knowledge graph and documentation wiki engine for Present."
 version: 0.5.10
 repo_scoped: false
 ---
 
 # OpenWiki
 
-Multi-repo knowledge graph and documentation wiki engine for Total Recall.
+Multi-repo knowledge graph and documentation wiki engine for Present.
 
 ## When to Use
 
-Use the `openwiki` Total Recall plugin (`total-recall openwiki`) instead of ad-hoc scripts or raw commands whenever working on openwiki tasks.
+Use the `openwiki` Present plugin (`total-recall openwiki`) instead of ad-hoc scripts or raw commands whenever working on openwiki tasks.
 
 ## Which repositories get a wiki
 
 OpenWiki documents only repositories the user owns. Never generate a wiki for a third-party clone, a fork of an upstream project, a backup or a test probe. Put each of those on the exclude list with `total-recall openwiki exclude <name|absolute path>`. Refresh skips excluded repositories, and `generate` refuses them until `exclude <name> --remove`.
 
-Registering a repository with Total Recall gives it a brain. To start generating its wiki, run `total-recall openwiki generate --repo <name>`. Refresh, including weekly and forced runs, starts update jobs only for finished wikis. It can collect the result of an initial generation started by `generate`.
+Registering a repository with Present gives it a brain. To start generating its wiki, run `total-recall openwiki generate --repo <name>`. Refresh, including weekly and forced runs, starts update jobs only for finished wikis. It can collect the result of an initial generation started by `generate`.
 
 ## How wikis are written
 

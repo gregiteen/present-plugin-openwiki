@@ -3,7 +3,7 @@
   "id": "openwiki",
   "name": "OpenWiki",
   "version": "0.5.10",
-  "description": "Multi-repo knowledge graph and documentation wiki engine for Total Recall.",
+  "description": "Multi-repo knowledge graph and documentation wiki engine for Present.",
   "license": "MIT",
   "runtime": {
     "modules": {
@@ -552,7 +552,7 @@
     {
       "id": "openwiki",
       "path": "./skills/openwiki/SKILL.md",
-      "description": "Multi-repo knowledge graph and documentation wiki engine for Total Recall."
+      "description": "Multi-repo knowledge graph and documentation wiki engine for Present."
     }
   ]
 }
