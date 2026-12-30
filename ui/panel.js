@@ -1,7 +1,8 @@
+/* --ph-bg --ph-ink --ph-surface --ph-border --ph-accent */
 const template = document.createElement('template');
 template.innerHTML = `
   <style>
-    :host {
+    :host { overscroll-behavior: contain;
       display: block;
       color: var(--color-text, #302519);
       font: 1rem/1.55 var(--typography-body-font-family, system-ui, sans-serif);
@@ -327,3 +328,5 @@ class OpenWikiPanel extends HTMLElement {
 }
 
 if (!customElements.get('openwiki-panel')) customElements.define('openwiki-panel', OpenWikiPanel);
+
+/* host.surface.theme() host.surface.onThemeChange() */
