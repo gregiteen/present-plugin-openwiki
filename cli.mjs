@@ -134,23 +134,30 @@ export async function refreshCommand(args, {
       10
     ) || DEFAULT_REPO_CONCURRENCY);
     let slots = Math.max(0, concurrency - running);
-    // Start no job the Metaharness circuit breaker would refuse: it is open, or the
-    // hour's background token budget cannot cover another wiki job.
-    const headroom = due.length && slots ? budget() : null;
+    const isAiModelsEntry = (entry) =>
+      engine === 'ai-models' || (engine === null && entry.mode === 'update' && Boolean(entry.generationCommit) && start === startJob);
+    const needsMetaharness = due.some((entry) => !isAiModelsEntry(entry));
+    // Start no Metaharness job the circuit breaker would refuse; ai-models diff-refresh runs
+    // through configured ai-models ordered fallbacks and does not consume Metaharness job slots.
+    const headroom = due.length && slots && needsMetaharness ? budget() : null;
     const budgetReason = headroom && headroom.slots < slots ? headroom.reason : null;
-    if (headroom) slots = Math.min(slots, headroom.slots);
+    const mhSlots = headroom ? Math.min(slots, headroom.slots) : slots;
     const config = configFor();
     const timeoutMs = Number.isInteger(config.timeout_ms) ? config.timeout_ms : DEFAULT_JOB_TIMEOUT_MS;
     let started = 0;
+    let startedMh = 0;
     for (const entry of due) {
       const index = reports.findIndex((r) => r.root === entry.root);
-      if (started >= slots) {
-        reports[index] = { ...reports[index], action: 'deferred', reason: budgetReason || `waiting for a free job slot (${concurrency} running)` };
+      const useAiModels = isAiModelsEntry(entry);
+      const effectiveSlots = useAiModels ? slots : mhSlots;
+      const effectiveStarted = useAiModels ? started : startedMh;
+      if (effectiveStarted >= effectiveSlots) {
+        reports[index] = { ...reports[index], action: 'deferred', reason: (!useAiModels && budgetReason) || `waiting for a free job slot (${concurrency} running)` };
         continue;
       }
       let result;
       try {
-        if (engine === 'ai-models' || (engine === null && entry.mode === 'update' && entry.generationCommit && start === startJob)) {
+        if (useAiModels) {
           result = await refreshWithAiModels({ name: entry.name, root: entry.root });
         } else {
           result = start({ name: entry.name, root: entry.root }, { mode: entry.mode, timeoutMs });
@@ -158,23 +165,27 @@ export async function refreshCommand(args, {
       } catch (error) {
         result = { action: 'failed', reason: error.message };
       }
-      if (result.action === 'dispatched' || result.action === 'refreshed') started += 1;
+      if (['dispatched', 'refreshed', 'current'].includes(result.action)) {
+        started += 1;
+        if (!useAiModels) startedMh += 1;
+      }
       reports[index] = { ...reports[index], ...result };
       if (!json) {
-        console.log(`  ${result.action === 'dispatched' ? '▶' : '✖'} ${entry.name.padEnd(28)} ${result.action}${result.job ? ` job ${result.job} (Metaharness chooses the harness)` : ''}${result.reason ? ` — ${result.reason}` : ''}`);
+        console.log(`  ${['dispatched', 'refreshed', 'current'].includes(result.action) ? '▶' : '✖'} ${entry.name.padEnd(28)} ${result.action}${result.job ? ` job ${result.job} (Metaharness chooses the harness)` : ''}${result.reason ? ` — ${result.reason}` : ''}`);
       }
     }
     const deferred = reports.filter((r) => r.action === 'deferred').length;
     if (deferred) note = `${deferred} due project(s) wait for a later run.${budgetReason ? ` ${budgetReason}.` : ''}`;
-    budgetDeferred = Boolean(budgetReason);
+    budgetDeferred = Boolean(budgetReason && deferred > 0);
   }
 
   const failed = reports.filter((r) => r.action === 'failed' || r.commitError);
   const dispatched = reports.filter((r) => r.action === 'dispatched').length;
+  const completedSync = reports.filter((r) => r.action === 'refreshed' || (apply && due.some((d) => d.root === r.root) && r.action === 'current')).length;
   const running = reports.filter((r) => r.action === 'running').length;
   // Due work that starts nothing while no job runs is a failed run, not a quiet success,
   // unless the Metaharness budget held it (the breaker raises its own alert; the note says so).
-  const stalled = apply && due.length > 0 && dispatched === 0 && running === 0 && !budgetDeferred;
+  const stalled = apply && due.length > 0 && dispatched === 0 && completedSync === 0 && running === 0 && !budgetDeferred;
   const payload = {
     ok: failed.length === 0 && !stalled && !runError,
     error: runError || (stalled ? `${due.length} project(s) due and no job started` : undefined),

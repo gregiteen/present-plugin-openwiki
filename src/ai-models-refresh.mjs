@@ -13,9 +13,9 @@ import { spawnSync } from 'node:child_process';
 import { effectiveIgnores, ignorePathspecs, isGitRepo, staleness } from './refresh.mjs';
 import { hasFrontMatter, MARKER_FILES } from './jobs.mjs';
 
-const MAX_DIFF_BYTES = 200_000;
-const MAX_PAGE_BYTES = 40_000;
-const MAX_PAGES = 20;
+const MAX_DIFF_BYTES = 24_000;
+const MAX_PAGE_BYTES = 4_500;
+const MAX_PAGES = 10;
 
 const UPDATE_SCHEMA = Object.freeze({
   type: 'object',
@@ -38,8 +38,16 @@ const UPDATE_SCHEMA = Object.freeze({
   },
 });
 
-const defaultTr = (args, options = {}) => spawnSync('total-recall', args, { encoding: 'utf8', timeout: 300_000, ...options });
-const defaultGit = (_command, args, options) => spawnSync('git', args, { encoding: 'utf8', timeout: 30_000, ...options });
+function resolvePresentCliBin() {
+  const localPresent = path.join(os.homedir(), '.local', 'bin', 'present');
+  try {
+    if (fs.existsSync(localPresent)) return localPresent;
+  } catch { /* fallback below */ }
+  return 'total-recall';
+}
+
+const defaultTr = (args, options = {}) => spawnSync(resolvePresentCliBin(), args, { encoding: 'utf8', timeout: 300_000, maxBuffer: 16 * 1024 * 1024, ...options });
+const defaultGit = (_command, args, options) => spawnSync('git', args, { encoding: 'utf8', timeout: 30_000, maxBuffer: 64 * 1024 * 1024, ...options });
 
 function writeMarker(root, name, value) {
   const dir = path.join(root, 'openwiki');
@@ -154,12 +162,46 @@ export function runAiModelsRefresh(project, { run = defaultTr, git = defaultGit,
     return { ...project, action: 'failed', reason: 'Cannot run diff-refresh without generationCommit and HEAD; use generate for initial wiki creation' };
   }
   const ignores = effectiveIgnores(project.root);
-  const diffResult = git('git', ['-C', project.root, 'diff', `${state.generationCommit}..${state.head}`, '--', '.', ...ignorePathspecs(ignores)]);
+  const diffResult = git('git', ['-C', project.root, 'diff', `${state.generationCommit}..${state.head}`, '--', '.', ':!openwiki', ...ignorePathspecs(ignores)]);
   if (diffResult.status !== 0) {
-    return { ...project, action: 'failed', reason: `git diff failed: ${String(diffResult.stderr || diffResult.status).trim()}` };
+    return { ...project, action: 'failed', reason: `git diff failed: ${String(diffResult.stderr || diffResult.error?.message || diffResult.status).trim()}` };
   }
   const rawDiff = String(diffResult.stdout || '');
-  const diff = Buffer.byteLength(rawDiff) > MAX_DIFF_BYTES ? rawDiff.slice(0, MAX_DIFF_BYTES) : rawDiff;
+  // Automatic 0-token short-circuit: when HEAD equals generationCommit or only ignored/automated files changed,
+  // advance markers without invoking any model.
+  if (state.head === state.generationCommit || state.commitsSince === 0 || !rawDiff.trim()) {
+    const nowIso = new Date(clock()).toISOString();
+    writeMarker(project.root, '.generation.json', {
+      status: 'completed',
+      mode: 'update',
+      commit: state.head,
+      generatedAt: nowIso,
+      completedAt: nowIso,
+      engine: 'ai-models',
+      provider: 'short-circuit',
+      model: 'zero-diff',
+    });
+    writeMarker(project.root, '.last-update.json', {
+      updatedAt: nowIso,
+      status: 'completed',
+      commit: state.head,
+      summary: 'No non-automated code changes since last wiki generation (0 tokens).',
+      updatedPages: [],
+    });
+    return {
+      ...project,
+      action: 'current',
+      updatedPages: [],
+      summary: 'No non-automated code changes since last wiki generation (0 tokens).',
+      receipt: { provider: 'short-circuit', model: 'zero-diff', tokens: 0 },
+    };
+  }
+  const statResult = git('git', ['-C', project.root, 'diff', '--stat', `${state.generationCommit}..${state.head}`, '--', '.', ':!openwiki', ...ignorePathspecs(ignores)]);
+  const statHeader = statResult.status === 0 && String(statResult.stdout || '').trim()
+    ? `### Diff Summary (--stat)\n${String(statResult.stdout).trim().slice(0, 6000)}\n\n`
+    : '';
+  const patchSlice = Buffer.byteLength(rawDiff) > MAX_DIFF_BYTES ? `${rawDiff.slice(0, MAX_DIFF_BYTES)}\n\n... (diff truncated to ${MAX_DIFF_BYTES} bytes for token efficiency)` : rawDiff;
+  const diff = `${statHeader}${patchSlice}`;
   const pages = collectExistingWikiPages(project.root);
   const messages = buildDiffRefreshMessages({
     name: project.name,
