@@ -1,7 +1,7 @@
 ---
 name: openwiki
 description: "Multi-repo knowledge graph and documentation wiki engine for Present."
-version: 0.5.10
+version: 0.5.12
 repo_scoped: false
 ---
 
