@@ -46,6 +46,7 @@ total-recall openwiki generate  # Start a background wiki job for a registered r
 total-recall openwiki lint  # Inspect documentation links and orphaned hubs without rewriting files
 total-recall openwiki status  # Show which OpenWiki subcommands are implemented and how wikis are generated
 total-recall openwiki hubs  # List indexed OpenWiki hubs and page counts
+present openwiki home-catalog --json  # Terminal-only bounded title index for exact registered local checkout; no paths or snippets. Native Home needs a verified typed project-scope bridge and has no generic reads.
 total-recall openwiki ingest  # Ingest markdown documentation into the semantic knowledge graph
 total-recall openwiki bootstrap  # Create missing OpenWiki documentation pages in explicit brain and project directories
 total-recall openwiki probe  # Run HTTP 200 health verification probe

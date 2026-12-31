@@ -89,6 +89,14 @@
         ]
       },
       {
+        "name": "home-catalog",
+        "description": "Read bounded title-only index from current registered local workspace; no snippet, raw path or remote selector",
+        "effect":"read",
+        "output":"json",
+        "args":[],
+        "terminal_only":true
+      },
+      {
         "name": "search",
         "description": "Search evidence passages in workspace, registered-vault or mesh documentation hubs",
         "effect": "read",
@@ -501,6 +509,7 @@
       }
     ]
   },
+  "native_home_reads": [],
   "ui": {
     "home": "panel",
     "design_tokens": "DESIGN.md",
@@ -510,7 +519,8 @@
         "kind": "panel",
         "tag": "openwiki-panel",
         "module": "ui/panel.js",
-        "description": "Workspace wiki atlas"
+        "description": "Workspace wiki atlas",
+        "props":{"host":{"type":"object","required":true}}
       }
     ]
   },

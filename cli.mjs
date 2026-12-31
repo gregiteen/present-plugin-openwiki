@@ -20,6 +20,7 @@ import { lintWikiHubs } from './src/lint.mjs';
 import { generateWiki } from './src/generate.mjs';
 import { retrieveContext } from './src/context-provider.mjs';
 import { refreshDiagnostics } from './src/refresh-diagnostics.mjs';
+import { nativeWikiCatalog } from './src/native-catalog.mjs';
 
 /**
  * Regenerate the generated pages of every registered project that carries them.
@@ -629,6 +630,12 @@ async function autoRefreshCommand(args = []) {
 }
 
 const IMPLEMENTED = {};
+IMPLEMENTED['home-catalog'] = args => {
+  if(args.some(arg=>arg!=='--json')){
+    console.log(JSON.stringify({ok:false,error:'Usage: present openwiki home-catalog [--json]'}));process.exitCode=2;return;
+  }
+  console.log(JSON.stringify(nativeWikiCatalog()));
+};
 IMPLEMENTED.context = async args => {
   if (args.includes('--help') || args.includes('-h')) { console.log('Usage: total-recall openwiki context <task> [--json]'); return; }
   try {
@@ -691,6 +698,7 @@ export async function run(argv = process.argv) {
 
   Subcommands:
     status                    Show OpenWiki plugin status
+    home-catalog [--json]      Read bounded registered-workspace title index (terminal only)
     probe [--json]            Check subsystem health
     hubs [--all-vaults] [--node <node>] [--json]
                               List indexed documentation hubs across workspace, all vaults, or mesh

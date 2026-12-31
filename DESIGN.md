@@ -44,6 +44,8 @@ components:
 
 ## Overview
 
+The native scoped atlas uses a burnt-orange identity, warm soft glass and gray dark materials: one refresh icon, compact index coverage counts, and a local title filter. The native title view requires a dedicated verified workspace callback. It must not infer the project from a peer's working directory or show raw snippets, paths or generative controls. Absent callback, show a quiet unavailable state. The standalone owner atlas retains existing evidence, link topology and lint workflows.
+
 OpenWiki should read like a maintained reference atlas. The index establishes which pages exist. Search moves directly to evidence with its source. The topology shows how those pages refer to one another. Repository maintenance belongs in separate blocks.
 
 ## Colors

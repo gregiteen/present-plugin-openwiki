@@ -131,7 +131,13 @@ function element(tag, text, className) {
 class OpenWikiPanel extends HTMLElement {
   constructor() {
     super();
-    this.attachShadow({ mode: 'open' }).append(template.content.cloneNode(true));
+    this.attachShadow({ mode: 'open' });
+    this._host=null;this._nativeSeq=0;this._nativeData=null;this._nativeBusy=false;this._scopeUnsub=null;this._themeUnsub=null;
+    this.#legacy();
+  }
+
+  #legacy(){
+    this.shadowRoot.replaceChildren(template.content.cloneNode(true));
     this.#field('reload').addEventListener('click', () => void this.load());
     this.#field('graph').addEventListener('click', () => void this.#graph());
     this.#field('lint').addEventListener('click', () => void this.#lint());
@@ -152,6 +158,66 @@ class OpenWikiPanel extends HTMLElement {
     });
   }
 
+  get host(){return this._host;}
+  set host(value){
+    const was=this.#isNative();
+    this._scopeUnsub?.();this._themeUnsub?.();this._scopeUnsub=null;this._themeUnsub=null;
+    this._nativeSeq++;this._nativeData=null;this._nativeBusy=false;this._host=value;
+    if(this.#isNative()){
+      this.#bindNative();this.#renderNative();if(this.isConnected)void this.load();
+    }else if(was){this.#legacy();if(this.isConnected&&value?.run)void this.load();}
+  }
+  #isNative(){return !!this.host&&('scope' in this.host);}
+  connectedCallback(){if(this.#isNative()){this.#bindNative();this.#renderNative();void this.load();}}
+  disconnectedCallback(){this._scopeUnsub?.();this._themeUnsub?.();this._scopeUnsub=null;this._themeUnsub=null;this._nativeSeq++;this._nativeData=null;this._nativeBusy=false;}
+  #bindNative(){
+    const host=this.host;
+    if(!this._scopeUnsub&&typeof host.onScopeChange==='function')this._scopeUnsub=host.onScopeChange(()=>{this._nativeSeq++;this._nativeData=null;this._nativeBusy=false;this.#renderNative();if(this.isConnected)void this.load();});
+    const sync=theme=>this.setAttribute('data-theme',theme==='dark'||theme?.darkMode===true?'dark':'light');
+    sync(host.surface?.theme?.());
+    if(!this._themeUnsub&&typeof host.surface?.onThemeChange==='function')this._themeUnsub=host.surface.onThemeChange(sync);
+  }
+  async #loadNative(){
+    const host=this.host;
+    // A native project-scoped route must verify the signed local workspace, not
+    // rely on a generic command or its current working directory.
+    if(host?.scope?.status!=='ready'||typeof host.openwikiSummary!=='function'||this._nativeBusy)return;
+    const seq=++this._nativeSeq,key=host.scope.key;
+    const current=()=>seq===this._nativeSeq&&this.host===host&&host.scope?.status==='ready'&&host.scope.key===key;
+    this._nativeBusy=true;this.#renderNative();
+    try{
+      const d=await host.openwikiSummary();
+      if(d?.coverage!=='registered-workspace-title-index'||!['observed','no-wiki','unavailable'].includes(d.state))throw Error('Invalid atlas');
+      if(d.state==='observed'&&(!Number.isFinite(Date.parse(d.observedAt))||typeof d.partial!=='boolean'||!Array.isArray(d.titles)||d.titles.length>64||d.titles.some(t=>typeof t!=='string'||t.length>144)||!d.counts||['pages','missingTitle','unreadable','skipped'].some(k=>!number(d.counts[k]))))throw Error('Invalid index');
+      if(current())this._nativeData=d;
+    }catch{if(current())this._nativeData={state:'unavailable'};}
+    finally{if(seq===this._nativeSeq){this._nativeBusy=false;this.#renderNative();}}
+  }
+  #renderNative(){
+    const ready=this.host?.scope?.status==='ready',supported=typeof this.host?.openwikiSummary==='function';
+    const d=this._nativeData,observed=d?.state==='observed';
+    const style=element('style',`
+:host{display:block;overscroll-behavior:contain;padding:clamp(12px,3vw,24px);--ink:var(--ph-obj-ink,#544337);--muted:var(--ph-muted,#796453);--surface:var(--ph-obj-bg,rgba(250,243,231,.84));--stroke:var(--ph-obj-border,rgba(161,125,90,.23));--ochre:#985321;color:var(--ink);font:14px/1.45 system-ui}
+:host([data-theme=dark]){--ink:var(--ph-obj-ink,#f5eee4);--muted:var(--ph-muted,#cbbbae);--surface:var(--ph-obj-bg,rgba(68,65,61,.85));--stroke:var(--ph-obj-border,rgba(209,190,167,.23));--ochre:#e0aa7e}
+*{box-sizing:border-box}main{max-width:660px;margin:auto}.top,.brand{display:flex;align-items:center;gap:12px}.top{justify-content:space-between;margin-bottom:15px}.mark{display:grid;place-items:center;background:#985321;color:#fff;width:44px;height:44px;border-radius:12px;font-size:23px}h1{font:500 clamp(25px,6vw,36px)/1.1 Newsreader,Georgia,serif;letter-spacing:-.035em;margin:0}.card{border:1px solid var(--stroke);border-radius:var(--ph-radius,20px);background:var(--surface);backdrop-filter:blur(16px);box-shadow:0 10px 24px rgba(75,56,35,.08);padding:18px;margin:12px 0}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.metric{border:1px solid var(--stroke);border-radius:12px;padding:12px}.metric strong{display:block;font-size:clamp(22px,5vw,32px);line-height:1.2;overflow-wrap:anywhere}.searchbar{display:flex;align-items:center;gap:8px;border:1px solid var(--stroke);border-radius:var(--ph-radius,14px);padding:0 12px;min-height:48px;color:var(--ochre);background:var(--surface);margin-bottom:12px}.searchbar input{border:0;outline:none;background:transparent;color:var(--ink);font:inherit;min-width:0;flex:1;min-height:44px}.searchbar:focus-within,button:focus-visible{outline:3px solid var(--ochre);outline-offset:2px}button{width:48px;min-height:48px;border:1px solid var(--stroke);border-radius:var(--ph-radius,14px);background:var(--surface);color:var(--ink);font-size:24px;cursor:pointer;touch-action:manipulation;transition:transform .15s ease}button:active{transform:scale(.96)}button:disabled{opacity:.48}h2{font:500 19px Newsreader,Georgia,serif;margin:0 0 9px}small,p{color:var(--muted);margin:5px 0}.list{list-style:none;margin:0;padding:0}.list li{padding:10px 0;border-bottom:1px solid var(--stroke);overflow-wrap:anywhere}.list li:last-child{border:0}.meta{font-size:12px} @media(prefers-reduced-motion:reduce){button{transition:none}}
+`);
+    const main=element('main',''),head=element('header','','top'),brand=element('div','','brand'),mark=element('span','▤','mark');mark.setAttribute('aria-hidden','true');brand.append(mark,element('h1','OpenWiki'));
+    const refresh=element('button','↻');refresh.type='button';refresh.setAttribute('aria-label','Refresh atlas');refresh.disabled=!ready||!supported||this._nativeBusy;refresh.addEventListener('click',()=>void this.load());head.append(brand,refresh);main.append(head);
+    const card=element('section','','card');card.setAttribute('aria-live','polite');card.setAttribute('aria-busy',String(this._nativeBusy));
+    const status=!ready?'Workspace unavailable':!supported?'Scoped atlas not connected':this._nativeBusy?'Reading…':observed?'Workspace library':d?.state==='no-wiki'?'No wiki yet':'Atlas unavailable';card.append(element('h2',status));
+    if(observed){
+      const metrics=element('div','','grid');
+      for(const [k,label] of [['pages','Indexed pages'],['missingTitle','Title not found'],['unreadable','Read issues'],['skipped','Skipped']]){const m=element('div','','metric');m.append(element('small',label),element('strong',String(d.counts[k])));metrics.append(m);}card.append(metrics,element('p',d.partial?'Bounded or partial index · '+new Date(d.observedAt).toLocaleTimeString():'Observed title index · '+new Date(d.observedAt).toLocaleTimeString(),'meta'));
+    }else card.append(element('p',!supported?'Choose a verified project when the workspace connection is available.':'No title index displayed.'));
+    main.append(card);
+    if(observed){
+      const search=element('div','','searchbar'),icon=element('span','⌕');icon.setAttribute('aria-hidden','true');const input=element('input','');input.type='search';input.placeholder='Find a page';input.setAttribute('aria-label','Find a page');input.maxLength=120;search.append(icon,input);
+      const list=element('ul','','list');list.setAttribute('aria-label','Wiki page titles');
+      const paint=()=>{list.replaceChildren();const q=input.value.trim().toLocaleLowerCase();for(const title of d.titles.filter(t=>!q||t.toLocaleLowerCase().includes(q)))list.append(element('li',title));if(!list.children.length)list.append(element('li','No matching titles'));};
+      input.addEventListener('input',paint);paint();const panel=element('section','','card');panel.append(search,list);main.append(panel);
+    }
+    main.append(element('p','Read-only · Titles only','meta'));this.shadowRoot.replaceChildren(style,main);
+  }
   #field(id) {
     return this.shadowRoot.getElementById(id);
   }
@@ -167,6 +233,7 @@ class OpenWikiPanel extends HTMLElement {
   }
 
   async load() {
+    if(this.#isNative())return this.#loadNative();
     const button = this.#field('reload');
     if (button.disabled) return;
     button.disabled = true;
