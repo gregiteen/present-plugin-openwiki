@@ -24,7 +24,8 @@
     "name": "OpenWiki",
     "color": "#b45309",
     "badge": "Knowledge Graph",
-    "font": "newsreader"
+    "font": "newsreader",
+    "logo": "ui/logo.svg"
   },
   "ssss_schemas": {
     "categories": [
